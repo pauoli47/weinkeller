@@ -189,7 +189,7 @@
       }
     }
 
-    async function captureAndSend() {
+async function captureAndSend() {
       if (!isScanning || isProcessing || video.readyState !== video.HAVE_ENOUGH_DATA) return;
 
       isProcessing = true;
@@ -206,22 +206,34 @@
         // text/plain verhindert CORS-Preflight-Blockaden bei Google Apps Script
         const response = await fetch(APPS_SCRIPT_URL, {
           method: 'POST',
+          redirect: 'follow',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({ image: base64Data })
         });
-        
-        const res = await response.json();
-        isProcessing = false;
-        if (isScanning) statusText.textContent = "Suche nach Etiketten...";
 
-        if (res.status === 'success' && res.added && res.added.length > 0) {
-          res.added.forEach(wineTitle => addToast(wineTitle));
+        const rawText = await response.text();
+        let res;
+        try {
+          res = JSON.parse(rawText);
+        } catch (parseErr) {
+          throw new Error("Antwort war kein JSON (evtl. Login-Seite / falsche URL)");
+        }
+
+        isProcessing = false;
+
+        if (res.status === 'success') {
+          statusText.textContent = res.debug || "Gespeichert!";
+          if (res.added && res.added.length > 0) {
+            res.added.forEach(wineTitle => addToast(wineTitle));
+          }
+        } else if (res.status === 'empty') {
+          statusText.textContent = res.debug || "Kein Etikett erkannt";
         } else if (res.status === 'error') {
-          statusText.textContent = "KI-Fehler: " + res.message;
+          statusText.textContent = "Fehler: " + res.message;
         }
       } catch (err) {
         isProcessing = false;
-        statusText.textContent = "Verbindungsfehler zum Google Sheet";
+        statusText.textContent = "Fehler: " + err.message;
       }
     }
 
