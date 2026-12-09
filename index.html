@@ -3,25 +3,103 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <title>Weinkeller Scanner</title>
+  <title>VinVin – Weinkeller Scanner</title>
+  <!-- App-Icon für den Android-Startbildschirm -->
+  <link rel="icon" type="image/png" href="logo.png">
+  <link rel="apple-touch-icon" href="logo.png">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     
     html, body { 
-      background: #121212; 
-      color: #ffffff; 
       width: 100%;
       height: 100%;
       height: 100dvh;
       overflow: hidden; 
-      display: flex; 
-      flex-direction: column; 
+      background: #ffffff;
+      color: #222222;
+    }
+
+    /* ================= LANDING PAGE ================= */
+    #landing-page {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: calc(40px + env(safe-area-inset-top)) 28px calc(36px + env(safe-area-inset-bottom)) 28px;
+      background: linear-gradient(180deg, #ffffff 0%, #faf6f7 100%);
+      text-align: center;
+    }
+
+    .brand-section {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      max-width: 360px;
+      width: 100%;
+    }
+
+    #brand-logo {
+      width: 240px;
+      max-width: 75%;
+      height: auto;
+      margin-bottom: 24px;
+      object-fit: contain;
+    }
+
+    #welcome-text {
+      font-size: 16px;
+      line-height: 1.55;
+      color: #555555;
+      margin-bottom: 12px;
+      padding: 0 10px;
+    }
+
+    .cta-section {
+      width: 100%;
+      max-width: 340px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    #start-app-btn {
+      width: 100%;
+      padding: 18px 24px;
+      border: none;
+      border-radius: 32px;
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+      color: #ffffff;
+      background: #6D0D2A; /* Bordeauxrot passend zum VinVin-Logo */
+      box-shadow: 0 8px 20px rgba(109, 13, 42, 0.25);
+      cursor: pointer;
+      transition: transform 0.15s, background 0.2s;
+    }
+
+    #start-app-btn:active {
+      transform: scale(0.98);
+      background: #52091F;
+    }
+
+    /* ================= SCANNER VIEW ================= */
+    #scanner-page {
+      display: none; /* Erst sichtbar nach Klick auf Start */
+      width: 100%;
+      height: 100%;
+      background: #121212;
+      color: #ffffff;
+      flex-direction: column;
     }
 
     #camera-container { 
       position: relative; 
       flex: 1 1 auto; 
-      min-height: 0; /* Zwingend nötig, damit das Video den Button nicht wegdrückt */
+      min-height: 0;
       width: 100%;
       background: #000; 
       display: flex; 
@@ -40,6 +118,25 @@
     }
 
     canvas { display: none; }
+
+    #close-scanner-btn {
+      position: absolute;
+      top: calc(16px + env(safe-area-inset-top));
+      right: 16px;
+      z-index: 30;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(20, 20, 20, 0.7);
+      color: #ffffff;
+      font-size: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      backdrop-filter: blur(4px);
+    }
 
     #overlay-frame {
       position: relative; 
@@ -60,9 +157,9 @@
 
     #toast-log {
       position: absolute; 
-      top: 16px; 
+      top: calc(16px + env(safe-area-inset-top)); 
       left: 16px; 
-      right: 16px;
+      right: 68px; /* Platz für den Schließen-Button rechts */
       display: flex; 
       flex-direction: column; 
       gap: 8px; 
@@ -83,7 +180,7 @@
     #controls {
       position: relative;
       z-index: 20;
-      flex: 0 0 auto; /* Feste Höhe, wird nie weggedrückt */
+      flex: 0 0 auto;
       background: #1e1e1e; 
       padding: 16px 20px calc(24px + env(safe-area-inset-bottom)) 20px; 
       display: flex; 
@@ -104,7 +201,7 @@
       font-size: 16px; 
       font-weight: bold; 
       color: white; 
-      background: #8e24aa;
+      background: #6D0D2A;
       cursor: pointer; 
       transition: background 0.2s;
     }
@@ -116,22 +213,43 @@
 </head>
 <body>
 
-  <div id="camera-container">
-    <video id="video" autoplay playsinline></video>
-    <canvas id="canvas"></canvas>
-    <div id="overlay-frame"></div>
-    <div id="toast-log"></div>
+  <!-- 1. LANDING PAGE -->
+  <div id="landing-page">
+    <div class="brand-section">
+      <img id="brand-logo" src="logo.png" alt="VinVin Logo">
+      <!-- HIER DEINEN EIGENEN TEXT EINTRAGEN -->
+      <p id="welcome-text">
+        Dein digitaler Weinkeller. Scanne deine Flaschen im Vorbeigehen und übertrage alle Etiketten automatisch in deinen Google Weinkeller.
+      </p>
+    </div>
+
+    <div class="cta-section">
+      <button id="start-app-btn" onclick="openScanner()">Kamera & Scan öffnen</button>
+    </div>
   </div>
 
-  <div id="controls">
-    <div id="status-text">Starte Kamera...</div>
-    <button id="scan-btn" onclick="toggleScan()">Video-Scan starten</button>
+  <!-- 2. SCANNER ANSICHT -->
+  <div id="scanner-page">
+    <div id="camera-container">
+      <button id="close-scanner-btn" onclick="closeScanner()" title="Zurück zur Startseite">✕</button>
+      <video id="video" autoplay playsinline></video>
+      <canvas id="canvas"></canvas>
+      <div id="overlay-frame"></div>
+      <div id="toast-log"></div>
+    </div>
+
+    <div id="controls">
+      <div id="status-text">Starte Kamera...</div>
+      <button id="scan-btn" onclick="toggleScan()">Video-Scan starten</button>
+    </div>
   </div>
 
   <script>
     // HIER DEINE GOOGLE APPS SCRIPT WEB-APP-URL EINTRAGEN:
     const APPS_SCRIPT_URL = 'https://script.google.com/a/macros/opaul.net/s/AKfycbwuHrHpMCH6m4_tRomTTsAoKTVGkTxslM_Fp6MlJbamCOxspUV1VIBEW9SyItq6gEhjUQ/exec';
 
+    const landingPage = document.getElementById('landing-page');
+    const scannerPage = document.getElementById('scanner-page');
     const video = document.getElementById('video');
     const canvas = document.getElementById('canvas');
     const ctx = canvas.getContext('2d');
@@ -143,8 +261,29 @@
     let isScanning = false;
     let isProcessing = false;
     let scanInterval = null;
+    let currentStream = null;
+
+    // Wechsel von Landing Page zur Kamera
+    async function openScanner() {
+      landingPage.style.display = 'none';
+      scannerPage.style.display = 'flex';
+      await initCamera();
+    }
+
+    // Zurück zur Landing Page & Kamera abschalten (spart Akku)
+    function closeScanner() {
+      if (isScanning) toggleScan();
+      if (currentStream) {
+        currentStream.getTracks().forEach(track => track.stop());
+        currentStream = null;
+        video.srcObject = null;
+      }
+      scannerPage.style.display = 'none';
+      landingPage.style.display = 'flex';
+    }
 
     async function initCamera() {
+      statusText.textContent = "Starte Kamera...";
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
           video: { 
@@ -153,12 +292,14 @@
           },
           audio: false
         });
+        currentStream = stream;
         video.srcObject = stream;
         await video.play();
         statusText.textContent = "Kamera aktiv – Bereit zum Scannen";
       } catch (err) {
         try {
           const fallbackStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          currentStream = fallbackStream;
           video.srcObject = fallbackStream;
           await video.play();
           statusText.textContent = "Kamera aktiv – Bereit zum Scannen";
@@ -189,7 +330,7 @@
       }
     }
 
-async function captureAndSend() {
+    async function captureAndSend() {
       if (!isScanning || isProcessing || video.readyState !== video.HAVE_ENOUGH_DATA) return;
 
       isProcessing = true;
@@ -203,7 +344,6 @@ async function captureAndSend() {
       const base64Data = canvas.toDataURL('image/jpeg', 0.75).split(',')[1];
 
       try {
-        // text/plain verhindert CORS-Preflight-Blockaden bei Google Apps Script
         const response = await fetch(APPS_SCRIPT_URL, {
           method: 'POST',
           redirect: 'follow',
@@ -245,8 +385,6 @@ async function captureAndSend() {
       if (toastLog.children.length > 4) toastLog.removeChild(toastLog.lastChild);
       setTimeout(() => badge.remove(), 5000);
     }
-
-    window.addEventListener('load', initCamera);
   </script>
 </body>
 </html>
