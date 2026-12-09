@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Weinkeller Scanner</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: #121212; color: #ffffff; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+    #camera-container { position: relative; flex: 1; background: #000; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    video { width: 100%; height: 100%; object-fit: cover; }
+    canvas { display: none; }
+    #overlay-frame {
+      position: absolute; width: 80%; height: 55%;
+      border: 2px solid rgba(255, 255, 255, 0.5); border-radius: 16px;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
+      pointer-events: none; transition: border-color 0.3s;
+    }
+    .scanning #overlay-frame { border-color: #4caf50; box-shadow: 0 0 20px rgba(76, 175, 80, 0.4), 0 0 0 9999px rgba(0, 0, 0, 0.45); }
+    #toast-log {
+      position: absolute; top: 16px; left: 16px; right: 16px;
+      display: flex; flex-direction: column; gap: 8px; pointer-events: none; z-index: 10;
+    }
+    .wine-badge {
+      background: rgba(30, 30, 30, 0.9); border-left: 4px solid #4caf50;
+      padding: 10px 14px; border-radius: 8px; font-size: 14px;
+      animation: fadeIn 0.3s ease; backdrop-filter: blur(4px);
+    }
+    #controls {
+      background: #1e1e1e; padding: 20px; display: flex; flex-direction: column; align-items: center; gap: 12px;
+      border-top: 1px solid #333;
+    }
+    #status-text { font-size: 13px; color: #aaa; text-align: center; }
+    #scan-btn {
+      width: 100%; max-width: 320px; padding: 16px; border: none; border-radius: 30px;
+      font-size: 16px; font-weight: bold; color: white; background: #8e24aa;
+      cursor: pointer; transition: background 0.2s;
+    }
+    #scan-btn.active { background: #d32f2f; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+  </style>
+</head>
+<body>
+
+  <div id="camera-container">
+    <video id="video" autoplay playsinline></video>
+    <canvas id="canvas"></canvas>
+    <div id="overlay-frame"></div>
+    <div id="toast-log"></div>
+  </div>
+
+  <div id="controls">
+    <div id="status-text">Starte Kamera...</div>
+    <button id="scan-btn" onclick="toggleScan()">Video-Scan starten</button>
+  </div>
+
+  <script>
+    // HIER DEINE GOOGLE APPS SCRIPT WEB-APP-URL EINTRAGEN:
+    const APPS_SCRIPT_URL = 'https://script.google.com/a/macros/opaul.net/s/AKfycbwuHrHpMCH6m4_tRomTTsAoKTVGkTxslM_Fp6MlJbamCOxspUV1VIBEW9SyItq6gEhjUQ/exec';
+
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const scanBtn = document.getElementById('scan-btn');
+    const statusText = document.getElementById('status-text');
+    const cameraContainer = document.getElementById('camera-container');
+    const toastLog = document.getElementById('toast-log');
+
+    let isScanning = false;
+    let isProcessing = false;
+    let scanInterval = null;
+
+    async function initCamera() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false
+        });
+        video.srcObject = stream;
+        await video.play();
+        statusText.textContent = "Kamera aktiv – Bereit zum Scannen";
+      } catch (err) {
+        try {
+          const fallbackStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          video.srcObject = fallbackStream;
+          await video.play();
+          statusText.textContent = "Kamera aktiv – Bereit zum Scannen";
+        } catch (fallbackErr) {
+          statusText.textContent = `Kamera-Fehler: ${fallbackErr.name}`;
+        }
+      }
+    }
+
+    function toggleScan() {
+      if (!video.srcObject) {
+        initCamera();
+        return;
+      }
+      isScanning = !isScanning;
+      if (isScanning) {
+        scanBtn.textContent = "Scan stoppen";
+        scanBtn.classList.add('active');
+        cameraContainer.classList.add('scanning');
+        statusText.textContent = "Schwenke langsam an den Flaschen vorbei...";
+        scanInterval = setInterval(captureAndSend, 1500);
+      } else {
+        scanBtn.textContent = "Video-Scan starten";
+        scanBtn.classList.remove('active');
+        cameraContainer.classList.remove('scanning');
+        statusText.textContent = "Pausiert";
+        clearInterval(scanInterval);
+      }
+    }
+
+    async function captureAndSend() {
+      if (!isScanning || isProcessing || video.readyState !== video.HAVE_ENOUGH_DATA) return;
+
+      isProcessing = true;
+      statusText.textContent = "Analysiere Etikett...";
+
+      const scale = 800 / video.videoWidth;
+      canvas.width = 800;
+      canvas.height = video.videoHeight * scale;
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      const base64Data = canvas.toDataURL('image/jpeg', 0.75).split(',')[1];
+
+      try {
+        // text/plain verhindert CORS-Preflight-Blockaden bei Google Apps Script
+        const response = await fetch(APPS_SCRIPT_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ image: base64Data })
+        });
+        
+        const res = await response.json();
+        isProcessing = false;
+        if (isScanning) statusText.textContent = "Suche nach Etiketten...";
+
+        if (res.status === 'success' && res.added && res.added.length > 0) {
+          res.added.forEach(wineTitle => addToast(wineTitle));
+        } else if (res.status === 'error') {
+          statusText.textContent = "KI-Fehler: " + res.message;
+        }
+      } catch (err) {
+        isProcessing = false;
+        statusText.textContent = "Verbindungsfehler zum Google Sheet";
+      }
+    }
+
+    function addToast(text) {
+      const badge = document.createElement('div');
+      badge.className = 'wine-badge';
+      badge.textContent = `✓ Erfasst: ${text}`;
+      toastLog.prepend(badge);
+      if (toastLog.children.length > 4) toastLog.removeChild(toastLog.lastChild);
+      setTimeout(() => badge.remove(), 5000);
+    }
+
+    window.addEventListener('load', initCamera);
+  </script>
+</body>
+</html>
